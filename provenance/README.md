@@ -9,7 +9,39 @@ Collecting information on the origin of data is an important task to evaluate th
 
 This ontology can be used to annotate the data processing applied to different amounts of data. Each processing `Pipeline` is comprised of one or more `Step` using one or more `DataSet` for input and output data. This information currently needs to be provided by the author of the data processing pipeline, outlining the steps and datasets used.
 
-![NEED4prov schema](./_pix/n4prov_schema.svg "LinkML/Mermaid visualisation of the NEED4prov schema.")
+```mermaid
+erDiagram
+direction LR
+
+Provenance { }
+
+Pipeline {
+    uriorcurie id  
+    string description  
+}
+
+DataSet {
+    uriorcurie id  
+    string description  
+    string reference  
+    date modification_date  
+    ProvenanceCategory hasProvenanceCategory  
+}
+
+Step {
+    uriorcurie id  
+    integer sequenceNumber  
+    string description  
+    string reference  
+    ProcessingCategory hasProcessingCategory  
+}
+
+Pipeline ||--}o Step : "steps"
+Provenance ||--}o DataSet : "datasets"
+Provenance ||--}o Pipeline : "pipelines"
+Step ||--}o DataSet : "hasInput"
+Step ||--}o DataSet : "hasOutput"
+```
 
 
 ### DataSets
@@ -31,6 +63,7 @@ An entry for an external dataset might look like this:
     description:
       Open Data from "Statistisches Bundesamt" for the 2022 zensus.
     reference: https://ergebnisse.zensus2022.de/datenbank/online/
+    modification_date: 2022-05-15
     hasProvenanceCategory: publicsectorinformation
 ```
 
