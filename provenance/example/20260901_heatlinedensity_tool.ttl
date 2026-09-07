@@ -1,0 +1,164 @@
+@prefix kg: <https://example.org/infdb/provenance/aggregates#> .
+@prefix n4prov: <https://kg.need.energy/vocab/provenance/> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+<https://example.org/dataschema/_internal/ro_heat/buildings_rc> a n4prov:DataSet .
+
+<https://example.org/dataschema/_internal/ro_heat/demand_annual> a n4prov:DataSet .
+
+kg:01_create_infdb-basedata a n4prov:Step ;
+    n4prov:description "From the 'buildings_lod2' and 'zensus' datasets - using complex heuristics - a cleaned up building basedata table is built (detailed provenance information on these steps is also available)." ;
+    n4prov:hasInput <https://lod2by.need.energy/collections/buildings_lod2>,
+        <https://unknown.need.energy/collections/gridcells>,
+        <https://zensus.need.energy/collections/zensus_2022_100m_bevoelkerungszahl>,
+        <https://zensus.need.energy/collections/zensus_2022_100m_durchschn_haushaltsgroesse>,
+        <https://zensus.need.energy/collections/zensus_2022_100m_gebaeude_baujahr_mikrozensus> ;
+    n4prov:hasOutput <https://example.org/dataschema/_internal/basedata/gebaeudesubstanzdaten> ;
+    n4prov:hasProcessingCategory <https://kg.need.energy/vocab/provenance/ProcessingCategory#evaluate> ;
+    n4prov:reference "git:tools/infdb-setup/01_create_infdb-basedata" ;
+    n4prov:sequenceNumber 1 .
+
+kg:02_create_ro-heat-data a n4prov:Step ;
+    n4prov:description "From the tables 'gebaeudesubstanzdaten' and 'tabula' the rc values and annual heat demands are calculated for individual buildings with the 'ro_heat' tool" ;
+    n4prov:hasInput <https://example.org/dataschema/_internal/basedata/gebaeudesubstanzdaten>,
+        <https://unknown.need.energy/collections/tabula_rcdata> ;
+    n4prov:hasOutput <https://example.org/dataschema/_internal/ro_heat/buildings_rc>,
+        <https://example.org/dataschema/_internal/ro_heat/demand_annual> ;
+    n4prov:hasProcessingCategory <https://kg.need.energy/vocab/provenance/ProcessingCategory#evaluate> ;
+    n4prov:reference "git:tools/lhd-setup/create_ro-heat-data" ;
+    n4prov:sequenceNumber 2 .
+
+kg:03_connect_buildings_streets a n4prov:Step ;
+    n4prov:description "From the 'basemap' datasource and the internal table 'gebaeudesubstanzdaten' each building gets mapped to a street (segment) using the 'bld2strs' tool." ;
+    n4prov:hasInput <https://basemap.need.energy/collections/basemap_verkehrslinie>,
+        <https://example.org/dataschema/_internal/basedata/gebaeudesubstanzdaten> ;
+    n4prov:hasOutput <https://example.org/dataschema/_internal/buildings-to-streets/buildings_to_streets> ;
+    n4prov:hasProcessingCategory <https://kg.need.energy/vocab/provenance/ProcessingCategory#evaluate> ;
+    n4prov:reference "git:tools/lhd-setup/connect_buildings_streets" ;
+    n4prov:sequenceNumber 3 .
+
+kg:04_process-streets a n4prov:Step ;
+    n4prov:description "From the tables 'demand_annual', 'buildings_to_streets' and 'basemap', street and street segment data is generated using the 'process-streets' tool." ;
+    n4prov:hasInput <https://basemap.need.energy/collections/basemap_verkehrslinie>,
+        <https://example.org/dataschema/_internal/buildings-to-streets/buildings_to_streets>,
+        <https://example.org/tools/ro_heat/demand_annual> ;
+    n4prov:hasOutput <https://example.org/tools/process-streets/streets> ;
+    n4prov:hasProcessingCategory <https://kg.need.energy/vocab/provenance/ProcessingCategory#evaluate> ;
+    n4prov:reference "git:tools/lhd-setup/process-streets" ;
+    n4prov:sequenceNumber 4 .
+
+kg:05_linear_heat_density a n4prov:Step ;
+    n4prov:description "From the 'streets' table the linear heat density is calculated using the 'linear-heat-density' tool. The results can be used for visualisation." ;
+    n4prov:hasInput <https://example.org/tools/process-streets/streets> ;
+    n4prov:hasOutput <https://example.org/tools/ways_heat_demand/linear_heat_density> ;
+    n4prov:hasProcessingCategory <https://kg.need.energy/vocab/provenance/ProcessingCategory#evaluate> ;
+    n4prov:reference "git:tools/lhd-setup/linear_heat_density" ;
+    n4prov:sequenceNumber 5 .
+
+kg:pipeline_lhd a n4prov:Pipeline ;
+    n4prov:description "Generate linear heat density information from open data." ;
+    n4prov:steps kg:01_create_infdb-basedata,
+        kg:02_create_ro-heat-data,
+        kg:03_connect_buildings_streets,
+        kg:04_process-streets,
+        kg:05_linear_heat_density .
+
+<https://example.org/tools/bld2strs/buildings_to_streets> a n4prov:DataSet ;
+    n4prov:description "Table with individual relations from building to streets from the bld2strs tool." ;
+    n4prov:hasProvenanceCategory <https://kg.need.energy/vocab/provenance/ProvenanceCategory#internal> .
+
+<https://example.org/tools/process-streets/strets> a n4prov:DataSet ;
+    n4prov:description "Table with street and street segment data." ;
+    n4prov:hasProvenanceCategory <https://kg.need.energy/vocab/provenance/ProvenanceCategory#internal> .
+
+<https://example.org/tools/ro_heat/buildings_rc> a n4prov:DataSet ;
+    n4prov:description "Processed rc values from tabula for the ro_heat tool." ;
+    n4prov:hasProvenanceCategory <https://kg.need.energy/vocab/provenance/ProvenanceCategory#internal> .
+
+<https://lod2by.need.energy/collections/buildings_lod2> a n4prov:DataSet .
+
+<https://pyg.dev.need.energy/collections/basemap_verkehrslinie> a n4prov:DataSet ;
+    n4prov:description "Open Data from the \"Arbeitsgemeinschaft der Vermessungsverwaltungen der Länder der Bundesrepublik Deutschland (AdV)\" at the \"Landesamt für Digitalisierung, Breitband und Vermessung\" showing streets and route information." ;
+    n4prov:hasProvenanceCategory <https://kg.need.energy/vocab/provenance/ProvenanceCategory#publicsectorinformation> ;
+    n4prov:reference "https://basemap.de/" .
+
+<https://pyg.dev.need.energy/collections/building_view> a n4prov:DataSet ;
+    n4prov:description "Open data from the \"Geodatenportal Bayern\" by \"Bayerische Vermessungsverwaltung\"." ;
+    n4prov:hasProvenanceCategory <https://kg.need.energy/vocab/provenance/ProvenanceCategory#publicsectorinformation> ;
+    n4prov:reference "https://geodaten.bayern.de/opengeodata/" .
+
+<https://pyg.dev.need.energy/collections/buildings> a n4prov:DataSet ;
+    n4prov:description "Aggregated building data from InfDB." ;
+    n4prov:hasProvenanceCategory <https://kg.need.energy/vocab/provenance/ProvenanceCategory#internal> ;
+    n4prov:reference "https://github.com/tum-ens/InfDB" .
+
+<https://pyg.dev.need.energy/collections/linear_heat_density> a n4prov:DataSet ;
+    n4prov:description "Result data set for the InfDB linear heat density tool." ;
+    n4prov:hasProvenanceCategory <https://kg.need.energy/vocab/provenance/ProvenanceCategory#internal> ;
+    n4prov:reference "https://github.com/tum-ens/InfDB" .
+
+<https://pyg.dev.need.energy/collections/ways_segmented> a n4prov:DataSet ;
+    n4prov:description "Segmented traffic lines from InfDB." ;
+    n4prov:hasProvenanceCategory <https://kg.need.energy/vocab/provenance/ProvenanceCategory#internal> ;
+    n4prov:reference "https://github.com/tum-ens/InfDB" .
+
+<https://unknown.need.energy/collections/gridcells> a n4prov:DataSet .
+
+<https://basemap.need.energy/collections/basemap_verkehrslinie> a n4prov:DataSet .
+
+<https://example.org/dataschema/_internal/buildings-to-streets/buildings_to_streets> a n4prov:DataSet .
+
+<https://example.org/tools/process-streets/streets> a n4prov:DataSet .
+
+<https://example.org/tools/ro_heat/demand_annual> a n4prov:DataSet ;
+    n4prov:description "Processed heating data and annual loads calculated by the ro_heat tool." ;
+    n4prov:hasProvenanceCategory <https://kg.need.energy/vocab/provenance/ProvenanceCategory#internal> .
+
+<https://example.org/tools/ways_heat_demand/linear_heat_density> a n4prov:DataSet ;
+    n4prov:description "Results with linear heat density for street segments." ;
+    n4prov:hasProvenanceCategory <https://kg.need.energy/vocab/provenance/ProvenanceCategory#internal> .
+
+<https://unknown.need.energy/collections/tabula_rcdata> a n4prov:DataSet ;
+    n4prov:description "Dataset from the joint EPISCOPE and TABULA project website." ;
+    n4prov:hasProvenanceCategory <https://kg.need.energy/vocab/provenance/ProvenanceCategory#opensciencedata> ;
+    n4prov:reference "https://episcope.eu/" .
+
+<https://zensus.need.energy/collections/zensus_2022_100m_bevoelkerungszahl> a n4prov:DataSet ;
+    n4prov:description "Open Data from \"Statistisches Bundesamt\" for the population size from the 2022 zensus." ;
+    n4prov:hasProvenanceCategory <https://kg.need.energy/vocab/provenance/ProvenanceCategory#publicsectorinformation> ;
+    n4prov:reference "https://ergebnisse.zensus2022.de/datenbank/online/" .
+
+<https://zensus.need.energy/collections/zensus_2022_100m_durchschn_haushaltsgroesse> a n4prov:DataSet ;
+    n4prov:description "Open Data from \"Statistisches Bundesamt\" for the household size from the 2022 zensus." ;
+    n4prov:hasProvenanceCategory <https://kg.need.energy/vocab/provenance/ProvenanceCategory#publicsectorinformation> ;
+    n4prov:reference "https://ergebnisse.zensus2022.de/datenbank/online/" .
+
+<https://zensus.need.energy/collections/zensus_2022_100m_gebaeude_baujahr_mikrozensus> a n4prov:DataSet ;
+    n4prov:description "Open Data from \"Statistisches Bundesamt\" for the building age from the 2022 zensus." ;
+    n4prov:hasProvenanceCategory <https://kg.need.energy/vocab/provenance/ProvenanceCategory#publicsectorinformation> ;
+    n4prov:reference "https://ergebnisse.zensus2022.de/datenbank/online/" .
+
+<https://example.org/dataschema/_internal/basedata/gebaeudesubstanzdaten> a n4prov:DataSet ;
+    n4prov:description "Table with individual buildings from the results of the infdb-basedata tool." ;
+    n4prov:hasProvenanceCategory <https://kg.need.energy/vocab/provenance/ProvenanceCategory#internal> .
+
+[] a rdf:bag ;
+    n4prov:datasets <https://example.org/dataschema/_internal/basedata/gebaeudesubstanzdaten>,
+        <https://example.org/tools/bld2strs/buildings_to_streets>,
+        <https://example.org/tools/process-streets/strets>,
+        <https://example.org/tools/ro_heat/buildings_rc>,
+        <https://example.org/tools/ro_heat/demand_annual>,
+        <https://example.org/tools/ways_heat_demand/linear_heat_density>,
+        <https://pyg.dev.need.energy/collections/basemap_verkehrslinie>,
+        <https://pyg.dev.need.energy/collections/building_view>,
+        <https://pyg.dev.need.energy/collections/buildings>,
+        <https://pyg.dev.need.energy/collections/linear_heat_density>,
+        <https://pyg.dev.need.energy/collections/ways_segmented>,
+        <https://unknown.need.energy/collections/tabula_rcdata>,
+        <https://zensus.need.energy/collections/zensus_2022_100m_bevoelkerungszahl>,
+        <https://zensus.need.energy/collections/zensus_2022_100m_durchschn_haushaltsgroesse>,
+        <https://zensus.need.energy/collections/zensus_2022_100m_gebaeude_baujahr_mikrozensus> ;
+    n4prov:pipelines kg:pipeline_lhd .
+
+

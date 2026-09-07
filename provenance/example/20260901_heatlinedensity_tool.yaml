@@ -1,0 +1,150 @@
+# Provenance Data for the Heat Line Density Tool using infdb.
+#
+# The prefix data for kg:, internal: and tools: need to be provided, 
+# the git: prefix should point to the current development platform to 
+# enable file based references.
+# As processing and provenance categories are also IRIs now, the prefix
+# for n4prov: should be set up accordingly.
+#
+#
+
+datasets:
+  # external input datasets
+  - id: https://pyg.dev.need.energy/collections/buildings
+    description:
+      Aggregated building data from InfDB.
+    reference: https://github.com/tum-ens/InfDB
+    hasProvenanceCategory: internal
+  - id: https://pyg.dev.need.energy/collections/ways_segmented
+    description:
+      Segmented traffic lines from InfDB.
+    reference: https://github.com/tum-ens/InfDB
+    hasProvenanceCategory: internal
+  - id: https://pyg.dev.need.energy/collections/linear_heat_density
+    description:
+      Result data set for the InfDB linear heat density tool.
+    reference: https://github.com/tum-ens/InfDB
+    hasProvenanceCategory: internal
+  - id: https://pyg.dev.need.energy/collections/basemap_verkehrslinie
+    description:
+      Open Data from the "Arbeitsgemeinschaft der Vermessungsverwaltungen der Länder der Bundesrepublik Deutschland (AdV)" at the "Landesamt für Digitalisierung, Breitband und Vermessung" showing streets and route information.
+    reference: https://basemap.de/
+    hasProvenanceCategory: publicsectorinformation
+  - id: https://pyg.dev.need.energy/collections/building_view
+    description:
+      Open data from the "Geodatenportal Bayern" by "Bayerische Vermessungsverwaltung".
+    reference: https://geodaten.bayern.de/opengeodata/
+    hasProvenanceCategory: publicsectorinformation
+  - id: https://zensus.need.energy/collections/zensus_2022_100m_gebaeude_baujahr_mikrozensus
+    description:
+      Open Data from "Statistisches Bundesamt" for the building age from the 2022 zensus.
+    reference: https://ergebnisse.zensus2022.de/datenbank/online/
+    hasProvenanceCategory: publicsectorinformation
+  - id: https://zensus.need.energy/collections/zensus_2022_100m_bevoelkerungszahl
+    description:
+      Open Data from "Statistisches Bundesamt" for the population size from the 2022 zensus.
+    reference: https://ergebnisse.zensus2022.de/datenbank/online/
+    hasProvenanceCategory: publicsectorinformation
+  - id: https://zensus.need.energy/collections/zensus_2022_100m_durchschn_haushaltsgroesse
+    description:
+      Open Data from "Statistisches Bundesamt" for the household size from the 2022 zensus.
+    reference: https://ergebnisse.zensus2022.de/datenbank/online/
+    hasProvenanceCategory: publicsectorinformation
+  - id: https://unknown.need.energy/collections/tabula_rcdata
+    description:
+      Dataset from the joint EPISCOPE and TABULA project website.
+    reference: https://episcope.eu/
+    hasProvenanceCategory: opensciencedata
+
+  # internal datasets
+  - id: internal:basedata/gebaeudesubstanzdaten
+    description:
+      Table with individual buildings from the results of the infdb-basedata tool.
+    hasProvenanceCategory: internal
+  - id: tools:ro_heat/buildings_rc
+    description:
+      Processed rc values from tabula for the ro_heat tool.
+    hasProvenanceCategory: internal
+  - id: tools:ro_heat/demand_annual
+    description:
+      Processed heating data and annual loads calculated by the ro_heat tool.
+    hasProvenanceCategory: internal
+  - id: tools:bld2strs/buildings_to_streets
+    description:
+      Table with individual relations from building to streets from the bld2strs tool.
+    hasProvenanceCategory: internal
+  - id: tools:process-streets/strets
+    description:
+      Table with street and street segment data.
+    hasProvenanceCategory: internal
+  - id: tools:ways_heat_demand/linear_heat_density
+    description:
+      Results with linear heat density for street segments.
+    hasProvenanceCategory: internal
+  # no column based datasets
+
+pipelines:
+  # linear heat density pipeline
+  - id: kg:pipeline_lhd
+    description:
+      Generate linear heat density information from open data.
+    steps:
+      - id: kg:01_create_infdb-basedata
+        sequenceNumber: 1
+        description:
+          From the 'buildings_lod2' and 'zensus' datasets - using complex heuristics - a cleaned up building basedata table is built (detailed provenance information on these steps is also available).
+        reference: git:tools/infdb-setup/01_create_infdb-basedata
+        hasInput:
+          - https://lod2by.need.energy/collections/buildings_lod2
+          - https://unknown.need.energy/collections/gridcells
+          - https://zensus.need.energy/collections/zensus_2022_100m_gebaeude_baujahr_mikrozensus
+          - https://zensus.need.energy/collections/zensus_2022_100m_bevoelkerungszahl
+          - https://zensus.need.energy/collections/zensus_2022_100m_durchschn_haushaltsgroesse
+        hasOutput:
+          - internal:basedata/gebaeudesubstanzdaten
+        hasProcessingCategory: evaluate
+      - id: kg:02_create_ro-heat-data
+        sequenceNumber: 2
+        description:
+          From the tables 'gebaeudesubstanzdaten' and 'tabula' the rc values and annual heat demands are calculated for individual buildings with the 'ro_heat' tool
+        reference: git:tools/lhd-setup/create_ro-heat-data
+        hasInput:
+          - internal:basedata/gebaeudesubstanzdaten
+          - https://unknown.need.energy/collections/tabula_rcdata
+        hasOutput:
+          - internal:ro_heat/buildings_rc
+          - internal:ro_heat/demand_annual
+        hasProcessingCategory: evaluate
+      - id: kg:03_connect_buildings_streets
+        sequenceNumber: 3
+        description:
+          From the 'basemap' datasource and the internal table 'gebaeudesubstanzdaten' each building gets mapped to a street (segment) using the 'bld2strs' tool.
+        reference: git:tools/lhd-setup/connect_buildings_streets
+        hasInput:
+          - https://basemap.need.energy/collections/basemap_verkehrslinie
+          - internal:basedata/gebaeudesubstanzdaten
+        hasOutput:
+          - internal:buildings-to-streets/buildings_to_streets
+        hasProcessingCategory: evaluate
+      - id: kg:04_process-streets
+        sequenceNumber: 4
+        description:
+          From the tables 'demand_annual', 'buildings_to_streets' and 'basemap', street and street segment data is generated using the 'process-streets' tool.
+        reference: git:tools/lhd-setup/process-streets
+        hasInput:
+          - https://basemap.need.energy/collections/basemap_verkehrslinie
+          - tools:ro_heat/demand_annual
+          - internal:buildings-to-streets/buildings_to_streets
+        hasOutput:
+          - tools:process-streets/streets
+        hasProcessingCategory: evaluate
+      - id: kg:05_linear_heat_density
+        sequenceNumber: 5
+        description:
+          From the 'streets' table the linear heat density is calculated using the 'linear-heat-density' tool. The results can be used for visualisation.
+        reference: git:tools/lhd-setup/linear_heat_density
+        hasInput:
+          - tools:process-streets/streets
+        hasOutput:
+          - tools:ways_heat_demand/linear_heat_density
+        hasProcessingCategory: evaluate

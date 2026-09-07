@@ -1,0 +1,339 @@
+@prefix buildings: <https://example.org/dataschema/column/infdb/basedata/buildings/> .
+@prefix kg: <https://example.org/infdb/provenance/aggregates#> .
+@prefix n4prov: <https://kg.need.energy/vocab/provenance/> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix temp: <https://example.org/temp/> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+buildings:gemeindeschluessel a n4prov:DataSet .
+
+buildings:id a n4prov:DataSet ;
+    n4prov:hasProvenanceCategory <https://kg.need.energy/vocab/provenance/ProvenanceCategory#internal> .
+
+kg:02_fill_id_object_id_building_use a n4prov:Step ;
+    n4prov:description "From the LOD2 input data all buildings from an AGS classified with a building_function code starting with 31001_ are copied, excluding garages (31001_2463) and water containers (31001_2513)." ;
+    n4prov:hasInput <https://lod2by.need.energy/collections/buildings_lod2> ;
+    n4prov:hasOutput buildings:building_use,
+        buildings:building_use_id,
+        buildings:feature_id,
+        buildings:gemeindeschluessel,
+        buildings:house_number,
+        buildings:objectid,
+        buildings:street ;
+    n4prov:hasProcessingCategory <https://kg.need.energy/vocab/provenance/ProcessingCategory#filter> ;
+    n4prov:reference "git:tools/infdb-basedata-buildings/sql/buildings_sql/02_fill_id_object_id_building_use.sql" ;
+    n4prov:sequenceNumber 1 .
+
+kg:03_fill_height a n4prov:Step ;
+    n4prov:description "From the LOD2 input data (filtered by AGS) the height is copied over, filtered by a minimal threshold of 3.5 (m)." ;
+    n4prov:hasInput <https://lod2by.need.energy/collections/buildings_lod2> ;
+    n4prov:hasOutput buildings:height ;
+    n4prov:hasProcessingCategory <https://kg.need.energy/vocab/provenance/ProcessingCategory#filter> ;
+    n4prov:reference "git:tools/infdb-basedata-buildings/sql/buildings_sql/03_fill_height.sql" ;
+    n4prov:sequenceNumber 2 .
+
+kg:04_fill_floor_area_geom a n4prov:Step ;
+    n4prov:description "From the LOD2 input data (filtered by AGS) the geometry is used to calculate a 2D footprint, a centroid and the floor area, also all buildings with a floor area less than 12 (m^2) are deleted." ;
+    n4prov:hasInput <https://lod2by.need.energy/collections/buildings_lod2> ;
+    n4prov:hasOutput buildings:centroid,
+        buildings:floor_area,
+        buildings:geom ;
+    n4prov:hasProcessingCategory <https://kg.need.energy/vocab/provenance/ProcessingCategory#modify> ;
+    n4prov:reference "git:tools/infdb-basedata-buildings/sql/buildings_sql/04_fill_floor_area_geom.sql" ;
+    n4prov:sequenceNumber 3 .
+
+kg:05_fill_floor_number a n4prov:Step ;
+    n4prov:description "Estimates and populates the floor_number for buildings using existing data from the LOD2 input data (filtered by AGS), validating it against building height. Missing values are derived using average floor heights per building use or standard fallback values (3 m or 3.5 m for commercial/public buildings), floor heights < 2 (m) and > 6 (m) are discarded - and if all else fails, 3.2 (m) is assumed as floor height." ;
+    n4prov:hasInput <https://lod2by.need.energy/collections/buildings_lod2> ;
+    n4prov:hasOutput buildings:floor_number ;
+    n4prov:hasProcessingCategory <https://kg.need.energy/vocab/provenance/ProcessingCategory#modify> ;
+    n4prov:reference "git:tools/infdb-basedata-buildings/sql/buildings_sql/05_fill_floor_number.sql" ;
+    n4prov:sequenceNumber 4 .
+
+kg:06_prepare_grid a n4prov:Step ;
+    n4prov:description "Prepares the 'buildings_grid' table by spatially joining grid cells with building centroids. It enriches the grid with census data including population, household size, building type distribution, and construction year statistics. Create temp table joining grid cells with buildings based on geometry Only keeps grid cells that contain at least one building centroid, optimized for later joins on x_mp and y_mp coordinates" ;
+    n4prov:hasInput <https://unknown.need.energy/collections/gridcells>,
+        <https://zensus.need.energy/collections/zensus_2022_100m_bevoelkerungszahl>,
+        <https://zensus.need.energy/collections/zensus_2022_100m_durchschn_haushaltsgroesse>,
+        <https://zensus.need.energy/collections/zensus_2022_100m_gebaeude_baujahr_mikrozensus> ;
+    n4prov:hasOutput temp:buildings_grid ;
+    n4prov:hasProcessingCategory <https://kg.need.energy/vocab/provenance/ProcessingCategory#modify> ;
+    n4prov:reference "git:tools/infdb-basedata-buildings/sql/buildings_sql/06_prepare_grid.sql" ;
+    n4prov:sequenceNumber 5 .
+
+kg:07_fill_occupants a n4prov:Step ;
+    n4prov:description "From temporary table 'buildings_grid' the occupancy data per grid cell is fetched, from the 'buildings' table each residential building volume (using floor_area * height) and the total volume for all residential buildings is calculated. The resulting occupants per building are estimated by the rounded occupants per volume unit times the building volume." ;
+    n4prov:hasInput buildings:building_use,
+        buildings:floor_area,
+        buildings:height,
+        temp:buildings_grid ;
+    n4prov:hasOutput buildings:occupants ;
+    n4prov:hasProcessingCategory <https://kg.need.energy/vocab/provenance/ProcessingCategory#evaluate> ;
+    n4prov:reference "git:tools/infdb-basedata-buildings/sql/buildings_sql/07_fill_occupants.sql" ;
+    n4prov:sequenceNumber 6 .
+
+kg:08_fill_households a n4prov:Step ;
+    n4prov:description "From temporary table 'buildings_grid' the average household size is fetched. The number of households per residential building is calculated by division of occupants by average household size." ;
+    n4prov:hasInput buildings:building_use,
+        temp:buildings_grid ;
+    n4prov:hasOutput buildings:households ;
+    n4prov:hasProcessingCategory <https://kg.need.energy/vocab/provenance/ProcessingCategory#evaluate> ;
+    n4prov:reference "git:tools/infdb-basedata-buildings/sql/buildings_sql/08_fill_households.sql" ;
+    n4prov:sequenceNumber 7 .
+
+kg:09_fill_construction_year a n4prov:Step ;
+    n4prov:description "From temporary table 'buildings_grid' the age distribution is loaded. From this distribution, each building randomly gets an age, so that the amount of buildings for each age group is proportional to the distribution from the zensus data." ;
+    n4prov:hasInput temp:buildings_grid ;
+    n4prov:hasOutput buildings:construction_year ;
+    n4prov:hasProcessingCategory <https://kg.need.energy/vocab/provenance/ProcessingCategory#evaluate> ;
+    n4prov:reference "git:tools/infdb-basedata-buildings/sql/buildings_sql/09_fill_construction_year.sql" ;
+    n4prov:sequenceNumber 8 .
+
+kg:10_assign_postcode_to_buildings a n4prov:Step ;
+    n4prov:description "From table 'plz-5stellig' copy the postcode of the surrounding polygon for each building centroid." ;
+    n4prov:hasInput <https://unknown.need.energy/collections/plz_5stellig> ;
+    n4prov:hasOutput buildings:postcode ;
+    n4prov:hasProcessingCategory <https://kg.need.energy/vocab/provenance/ProcessingCategory#filter> ;
+    n4prov:reference "git:tools/infdb-basedata-buildings/sql/buildings_sql/10_assign_postcode_to_buildings.sql" ;
+    n4prov:sequenceNumber 9 .
+
+kg:11_create_building_to_grid a n4prov:Step ;
+    n4prov:description "Establishes relationships between buildings and other spatial datasets. It creates mapping tables linking buildings to grid cells (bld2grid) to find the nearest weather time series metadata (bld2ts) for each building." ;
+    n4prov:hasInput <https://unknown.need.energy/collections/gridcells>,
+        <https://unknown.need.energy/collections/openmeteo_ts> ;
+    n4prov:hasOutput temp:bld2grid,
+        temp:bld2ts ;
+    n4prov:hasProcessingCategory <https://kg.need.energy/vocab/provenance/ProcessingCategory#evaluate> ;
+    n4prov:reference "git:tools/infdb-basedata-buildings/sql/buildings_sql/11_create_building_to_grid.sql" ;
+    n4prov:sequenceNumber 10 .
+
+kg:12_create_touching_buildings_temp_tables a n4prov:Step ;
+    n4prov:description "In a temporary table 'touching_neighbor_counts' all residential buildings are selected, where the ground surfaces are less than 0.01 (m) apart." ;
+    n4prov:hasInput buildings:building_use,
+        buildings:floor_area,
+        buildings:geom ;
+    n4prov:hasOutput temp:touching_neighbor_counts ;
+    n4prov:hasProcessingCategory <https://kg.need.energy/vocab/provenance/ProcessingCategory#evaluate> ;
+    n4prov:reference "git:tools/infdb-basedata-buildings/sql/buildings_sql/12_create_touching_buildings_temp_tables.sql" ;
+    n4prov:sequenceNumber 11 .
+
+kg:13_a_fill_buildings_type_AB a n4prov:Step ;
+    n4prov:description "Identifies and classifies Apartment Buildings (AB). It uses a combination of attributes (floors > 4, floor_area > 1500, touching neighbors and floors > 3) with a graph-based connected components approach to cluster and propagate the 'AB' classification to suitable residential buildings." ;
+    n4prov:hasInput buildings:building_type,
+        buildings:building_use,
+        buildings:floor_area,
+        buildings:floor_number,
+        temp:touching_neighbor_counts ;
+    n4prov:hasOutput buildings:building_type ;
+    n4prov:hasProcessingCategory <https://kg.need.energy/vocab/provenance/ProcessingCategory#evaluate> ;
+    n4prov:reference "git:tools/infdb-basedata-buildings/sql/buildings_sql/13_a_fill_buildings_type_AB.sql" ;
+    n4prov:sequenceNumber 12 .
+
+kg:13_b_fill_building_type_SFH a n4prov:Step ;
+    n4prov:description "Identifies and classifies Single Family Houses (SFH). It targets residential buildings with smaller dimensions and few neighbors (floor_area < 350 and floor_number <= 3), using attribute filtering and graph-based clustering to assign the 'SFH' type. These typically have larger floor area, 1-2 floors, and few or no neighbors." ;
+    n4prov:hasInput buildings:building_type,
+        buildings:building_use,
+        buildings:floor_area,
+        buildings:floor_number,
+        temp:touching_neighbor_counts ;
+    n4prov:hasOutput buildings:building_type ;
+    n4prov:hasProcessingCategory <https://kg.need.energy/vocab/provenance/ProcessingCategory#evaluate> ;
+    n4prov:reference "git:tools/infdb-basedata-buildings/sql/buildings_sql/13_b_fill_building_type_SFH.sql" ;
+    n4prov:sequenceNumber 13 .
+
+kg:13_c_fill_building_type_TH a n4prov:Step ;
+    n4prov:description "Identifies and classifies Terraced Houses (TH). It looks for attached residential buildings with similar dimensions and specific neighbor counts, graph-based clustering to label linear structures of similar buildings." ;
+    n4prov:hasInput buildings:building_type,
+        buildings:building_use,
+        buildings:floor_area,
+        buildings:floor_number,
+        temp:touching_neighbor_counts ;
+    n4prov:hasOutput buildings:building_type ;
+    n4prov:hasProcessingCategory <https://kg.need.energy/vocab/provenance/ProcessingCategory#evaluate> ;
+    n4prov:reference "git:tools/infdb-basedata-buildings/sql/buildings_sql/13_c_fill_building_type_TH.sql" ;
+    n4prov:sequenceNumber 14 .
+
+kg:13_d_fill_building_type_MFH a n4prov:Step ;
+    n4prov:description "Identifies and classifies Multi-Family Houses (MFH). It targets medium-sized residential buildings that fall between single-family and apartment buildings, using attribute criteria and graph-based analysis to assign the 'MFH' type. Buildings with 2-3 floors, multiple units but smaller than apartment buildings, the often have some neighbors but not as many as apartment buildings" ;
+    n4prov:hasInput buildings:building_type,
+        buildings:building_use,
+        buildings:floor_area,
+        buildings:floor_number,
+        temp:touching_neighbor_counts ;
+    n4prov:hasOutput buildings:building_type ;
+    n4prov:hasProcessingCategory <https://kg.need.energy/vocab/provenance/ProcessingCategory#evaluate> ;
+    n4prov:reference "git:tools/infdb-basedata-buildings/sql/buildings_sql/13_d_fill_building_type_MFH.sql" ;
+    n4prov:sequenceNumber 15 .
+
+kg:14_fill_building_type_postprocessing a n4prov:Step ;
+    n4prov:description "Post-processes building type assignments to ensure consistency and match census data. It assigns a default type to remaining buildings, corrects likely errors, and rebalances the distribution of building types (AB, MFH, TH, SFH) per grid cell to align with statistical targets." ;
+    n4prov:hasInput buildings:building_type,
+        buildings:building_use,
+        buildings:floor_area,
+        buildings:floor_number,
+        temp:buildings_grid,
+        temp:touching_neighbor_counts ;
+    n4prov:hasOutput buildings:building_type,
+        buildings:households,
+        buildings:occupants ;
+    n4prov:hasProcessingCategory <https://kg.need.energy/vocab/provenance/ProcessingCategory#evaluate> ;
+    n4prov:reference "git:tools/infdb-basedata-buildings/sql/buildings_sql/14_fill_building_type_postprocessing.sql" ;
+    n4prov:sequenceNumber 16 .
+
+kg:pipeline a n4prov:Pipeline ;
+    n4prov:description "Generate building basedata table by transforming, filtering and augmenting the LOD2 and zensus data." ;
+    n4prov:steps kg:02_fill_id_object_id_building_use,
+        kg:03_fill_height,
+        kg:04_fill_floor_area_geom,
+        kg:05_fill_floor_number,
+        kg:06_prepare_grid,
+        kg:07_fill_occupants,
+        kg:08_fill_households,
+        kg:09_fill_construction_year,
+        kg:10_assign_postcode_to_buildings,
+        kg:11_create_building_to_grid,
+        kg:12_create_touching_buildings_temp_tables,
+        kg:13_a_fill_buildings_type_AB,
+        kg:13_b_fill_building_type_SFH,
+        kg:13_c_fill_building_type_TH,
+        kg:13_d_fill_building_type_MFH,
+        kg:14_fill_building_type_postprocessing .
+
+buildings:building_use_id a n4prov:DataSet ;
+    n4prov:hasProvenanceCategory <https://kg.need.energy/vocab/provenance/ProvenanceCategory#internal> .
+
+buildings:centroid a n4prov:DataSet ;
+    n4prov:hasProvenanceCategory <https://kg.need.energy/vocab/provenance/ProvenanceCategory#internal> .
+
+buildings:construction_year a n4prov:DataSet ;
+    n4prov:hasProvenanceCategory <https://kg.need.energy/vocab/provenance/ProvenanceCategory#internal> .
+
+buildings:feature_id a n4prov:DataSet ;
+    n4prov:hasProvenanceCategory <https://kg.need.energy/vocab/provenance/ProvenanceCategory#internal> .
+
+buildings:house_number a n4prov:DataSet ;
+    n4prov:hasProvenanceCategory <https://kg.need.energy/vocab/provenance/ProvenanceCategory#internal> .
+
+buildings:objectid a n4prov:DataSet ;
+    n4prov:hasProvenanceCategory <https://kg.need.energy/vocab/provenance/ProvenanceCategory#internal> .
+
+buildings:postcode a n4prov:DataSet ;
+    n4prov:hasProvenanceCategory <https://kg.need.energy/vocab/provenance/ProvenanceCategory#internal> .
+
+buildings:street a n4prov:DataSet ;
+    n4prov:hasProvenanceCategory <https://kg.need.energy/vocab/provenance/ProvenanceCategory#internal> .
+
+temp:bld2grid a n4prov:DataSet ;
+    n4prov:description "Temporary mapping table linking buildings to grid cells." ;
+    n4prov:hasProvenanceCategory <https://kg.need.energy/vocab/provenance/ProvenanceCategory#internal> .
+
+temp:bld2ts a n4prov:DataSet ;
+    n4prov:description "Temporary mapping table to find the nearest weather time series metadata." ;
+    n4prov:hasProvenanceCategory <https://kg.need.energy/vocab/provenance/ProvenanceCategory#internal> .
+
+<https://unknown.need.energy/collections/openmeteo_ts> a n4prov:DataSet ;
+    n4prov:description "Historical Weather Data from Open Meteo." ;
+    n4prov:hasProvenanceCategory <https://kg.need.energy/vocab/provenance/ProvenanceCategory#commercial> ;
+    n4prov:modification_date "2026-08-26"^^xsd:date ;
+    n4prov:reference "https://open-meteo.com/en/docs/historical-weather-api" .
+
+<https://unknown.need.energy/collections/plz_5stellig> a n4prov:DataSet ;
+    n4prov:description "Dataset found on the web, unfortunately no longer available. License status is unclear." ;
+    n4prov:hasProvenanceCategory <https://kg.need.energy/vocab/provenance/ProvenanceCategory#commercial> ;
+    n4prov:modification_date "2024-04-01"^^xsd:date ;
+    n4prov:reference "https://suchepostleitzahl.org" .
+
+<https://zensus.need.energy/collections/zensus_2022_100m_bevoelkerungszahl> a n4prov:DataSet ;
+    n4prov:description "Open Data from \"Statistisches Bundesamt\" for the population size from the 2022 zensus." ;
+    n4prov:hasProvenanceCategory <https://kg.need.energy/vocab/provenance/ProvenanceCategory#publicsectorinformation> ;
+    n4prov:modification_date "2022-05-15"^^xsd:date ;
+    n4prov:reference "https://ergebnisse.zensus2022.de/datenbank/online/" .
+
+<https://zensus.need.energy/collections/zensus_2022_100m_durchschn_haushaltsgroesse> a n4prov:DataSet ;
+    n4prov:description "Open Data from \"Statistisches Bundesamt\" for the household size from the 2022 zensus." ;
+    n4prov:hasProvenanceCategory <https://kg.need.energy/vocab/provenance/ProvenanceCategory#publicsectorinformation> ;
+    n4prov:modification_date "2022-05-15"^^xsd:date ;
+    n4prov:reference "https://ergebnisse.zensus2022.de/datenbank/online/" .
+
+<https://zensus.need.energy/collections/zensus_2022_100m_gebaeude_baujahr_mikrozensus> a n4prov:DataSet ;
+    n4prov:description "Open Data from \"Statistisches Bundesamt\" for the building age from the 2022 zensus." ;
+    n4prov:hasProvenanceCategory <https://kg.need.energy/vocab/provenance/ProvenanceCategory#publicsectorinformation> ;
+    n4prov:modification_date "2022-05-15"^^xsd:date ;
+    n4prov:reference "https://ergebnisse.zensus2022.de/datenbank/online/" .
+
+buildings:geom a n4prov:DataSet ;
+    n4prov:hasProvenanceCategory <https://kg.need.energy/vocab/provenance/ProvenanceCategory#internal> .
+
+buildings:height a n4prov:DataSet ;
+    n4prov:hasProvenanceCategory <https://kg.need.energy/vocab/provenance/ProvenanceCategory#internal> .
+
+buildings:households a n4prov:DataSet ;
+    n4prov:hasProvenanceCategory <https://kg.need.energy/vocab/provenance/ProvenanceCategory#internal> .
+
+buildings:occupants a n4prov:DataSet ;
+    n4prov:hasProvenanceCategory <https://kg.need.energy/vocab/provenance/ProvenanceCategory#internal> .
+
+<https://unknown.need.energy/collections/gridcells> a n4prov:DataSet ;
+    n4prov:description "Open Data from the \"Bundesamt für Kartografie und Geodäsie\"." ;
+    n4prov:hasProvenanceCategory <https://kg.need.energy/vocab/provenance/ProvenanceCategory#publicsectorinformation> ;
+    n4prov:modification_date "2022-06-01"^^xsd:date ;
+    n4prov:reference "https://www.bkg.bund.de/DE/Produkte-und-Dienste/GDZ/OpenData/OpenData.html" .
+
+<https://lod2by.need.energy/collections/buildings_lod2> a n4prov:DataSet ;
+    n4prov:description "Open data from the \"Geodatenportal Bayern\" by \"Bayerische Vermessungsverwaltung\"." ;
+    n4prov:hasProvenanceCategory <https://kg.need.energy/vocab/provenance/ProvenanceCategory#publicsectorinformation> ;
+    n4prov:modification_date "2026-08-25"^^xsd:date ;
+    n4prov:reference "https://geodaten.bayern.de/opengeodata/" .
+
+temp:buildings_grid a n4prov:DataSet ;
+    n4prov:description "Temporary table with preprocessed zensus data for internal use, collecting all data sets for the 2022 zensus." ;
+    n4prov:hasProvenanceCategory <https://kg.need.energy/vocab/provenance/ProvenanceCategory#internal> .
+
+buildings:floor_number a n4prov:DataSet ;
+    n4prov:hasProvenanceCategory <https://kg.need.energy/vocab/provenance/ProvenanceCategory#internal> .
+
+temp:touching_neighbor_counts a n4prov:DataSet ;
+    n4prov:description "Temporary table to store adjacency of residential buildings using the geometric building footprints." ;
+    n4prov:hasProvenanceCategory <https://kg.need.energy/vocab/provenance/ProvenanceCategory#internal> .
+
+buildings:floor_area a n4prov:DataSet ;
+    n4prov:hasProvenanceCategory <https://kg.need.energy/vocab/provenance/ProvenanceCategory#internal> .
+
+buildings:building_use a n4prov:DataSet ;
+    n4prov:hasProvenanceCategory <https://kg.need.energy/vocab/provenance/ProvenanceCategory#internal> .
+
+buildings:building_type a n4prov:DataSet ;
+    n4prov:hasProvenanceCategory <https://kg.need.energy/vocab/provenance/ProvenanceCategory#internal> .
+
+[] a rdf:bag ;
+    n4prov:datasets buildings:building_type,
+        buildings:building_use,
+        buildings:building_use_id,
+        buildings:centroid,
+        buildings:construction_year,
+        buildings:feature_id,
+        buildings:floor_area,
+        buildings:floor_number,
+        buildings:geom,
+        buildings:height,
+        buildings:house_number,
+        buildings:households,
+        buildings:id,
+        buildings:objectid,
+        buildings:occupants,
+        buildings:postcode,
+        buildings:street,
+        temp:bld2grid,
+        temp:bld2ts,
+        temp:buildings_grid,
+        temp:touching_neighbor_counts,
+        <https://lod2by.need.energy/collections/buildings_lod2>,
+        <https://unknown.need.energy/collections/gridcells>,
+        <https://unknown.need.energy/collections/openmeteo_ts>,
+        <https://unknown.need.energy/collections/plz_5stellig>,
+        <https://zensus.need.energy/collections/zensus_2022_100m_bevoelkerungszahl>,
+        <https://zensus.need.energy/collections/zensus_2022_100m_durchschn_haushaltsgroesse>,
+        <https://zensus.need.energy/collections/zensus_2022_100m_gebaeude_baujahr_mikrozensus> ;
+    n4prov:pipelines kg:pipeline .
+
+

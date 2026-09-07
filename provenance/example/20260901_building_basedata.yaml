@@ -1,0 +1,320 @@
+# Provenance Data for the Building Basedata in infdb.
+#
+# The prefix data for kg:, buildings: and temp: need to be provided, 
+# the internal column names should be matched with the taxonomy data.
+# The git: prefix should point to the current development platform to 
+# enable file based references.
+# As processing and provenance categories are also IRIs now, the prefix
+# for n4prov: should be set up accordingly.
+#
+
+datasets:
+  # external input datasets
+  - id: https://lod2by.need.energy/collections/buildings_lod2
+    description:
+      Open data from the "Geodatenportal Bayern" by "Bayerische Vermessungsverwaltung".
+    reference: https://geodaten.bayern.de/opengeodata/
+    modification_date: 2026-08-25
+    hasProvenanceCategory: publicsectorinformation
+  - id: https://unknown.need.energy/collections/plz_5stellig
+    description:
+      Dataset found on the web, unfortunately no longer available. License status is unclear.
+    reference: https://suchepostleitzahl.org
+    modification_date: 2024-04-01
+    hasProvenanceCategory: commercial
+  - id: https://unknown.need.energy/collections/gridcells
+    description:
+      Open Data from the "Bundesamt für Kartografie und Geodäsie".
+    reference: https://www.bkg.bund.de/DE/Produkte-und-Dienste/GDZ/OpenData/OpenData.html
+    modification_date: 2022-06-01
+    hasProvenanceCategory: publicsectorinformation
+  - id: https://zensus.need.energy/collections/zensus_2022_100m_gebaeude_baujahr_mikrozensus
+    description:
+      Open Data from "Statistisches Bundesamt" for the building age from the 2022 zensus.
+    reference: https://ergebnisse.zensus2022.de/datenbank/online/
+    modification_date: 2022-05-15
+    hasProvenanceCategory: publicsectorinformation
+  - id: https://zensus.need.energy/collections/zensus_2022_100m_bevoelkerungszahl
+    description:
+      Open Data from "Statistisches Bundesamt" for the population size from the 2022 zensus.
+    reference: https://ergebnisse.zensus2022.de/datenbank/online/
+    modification_date: 2022-05-15
+    hasProvenanceCategory: publicsectorinformation
+  - id: https://zensus.need.energy/collections/zensus_2022_100m_durchschn_haushaltsgroesse
+    description:
+      Open Data from "Statistisches Bundesamt" for the household size from the 2022 zensus.
+    reference: https://ergebnisse.zensus2022.de/datenbank/online/
+    modification_date: 2022-05-15
+    hasProvenanceCategory: publicsectorinformation
+  - id: https://unknown.need.energy/collections/openmeteo_ts
+    description:
+      Historical Weather Data from Open Meteo.
+    reference: https://open-meteo.com/en/docs/historical-weather-api
+    modification_date: 2026-08-26
+    hasProvenanceCategory: commercial
+  # internal datasets
+  - id: temp:touching_neighbor_counts
+    description:
+      Temporary table to store adjacency of residential buildings using the geometric building footprints.
+    hasProvenanceCategory: internal
+  - id: temp:buildings_grid
+    description:
+      Temporary table with preprocessed zensus data for internal use, collecting all data sets for the 2022 zensus.
+    hasProvenanceCategory: internal
+  - id: temp:bld2grid
+    description:
+      Temporary mapping table linking buildings to grid cells.
+    hasProvenanceCategory: internal
+  - id: temp:bld2ts
+    description:
+      Temporary mapping table to find the nearest weather time series metadata.
+    hasProvenanceCategory: internal
+  # column based datasets
+  - id: buildings:id
+    hasProvenanceCategory: internal
+  - id: buildings:feature_id
+    hasProvenanceCategory: internal
+  - id: buildings:objectid
+    hasProvenanceCategory: internal
+  - id: buildings:building_use
+    hasProvenanceCategory: internal
+  - id: buildings:building_use_id
+    hasProvenanceCategory: internal
+  - id: buildings:street
+    hasProvenanceCategory: internal
+  - id: buildings:house_number
+    hasProvenanceCategory: internal
+  - id: buildings:height
+    hasProvenanceCategory: internal
+  - id: buildings:floor_area
+    hasProvenanceCategory: internal
+  - id: buildings:geom
+    hasProvenanceCategory: internal
+  - id: buildings:centroid
+    hasProvenanceCategory: internal
+  - id: buildings:floor_number
+    hasProvenanceCategory: internal
+  - id: buildings:occupants
+    hasProvenanceCategory: internal
+  - id: buildings:households
+    hasProvenanceCategory: internal
+  - id: buildings:building_type
+    hasProvenanceCategory: internal
+  - id: buildings:construction_year
+    hasProvenanceCategory: internal
+  - id: buildings:postcode
+    hasProvenanceCategory: internal
+
+
+
+pipelines:
+  # buildings pipeline
+  - id: kg:pipeline
+    description:
+      Generate building basedata table by transforming, filtering and augmenting the LOD2 and zensus data.
+    steps:
+      - id: kg:02_fill_id_object_id_building_use
+        sequenceNumber: 1
+        description:
+          From the LOD2 input data all buildings from an AGS classified with a building_function code starting with 31001_ are copied, excluding garages (31001_2463) and water containers (31001_2513).
+        reference: git:tools/infdb-basedata-buildings/sql/buildings_sql/02_fill_id_object_id_building_use.sql
+        hasInput:
+          - https://lod2by.need.energy/collections/buildings_lod2
+        hasOutput:
+          - buildings:feature_id
+          - buildings:objectid
+          - buildings:building_use
+          - buildings:building_use_id
+          - buildings:street
+          - buildings:house_number
+          - buildings:gemeindeschluessel
+        hasProcessingCategory: filter
+      - id: kg:03_fill_height
+        sequenceNumber: 2
+        description:
+          From the LOD2 input data (filtered by AGS) the height is copied over, filtered by a minimal threshold of 3.5 (m).
+        reference: git:tools/infdb-basedata-buildings/sql/buildings_sql/03_fill_height.sql
+        hasInput:
+          - https://lod2by.need.energy/collections/buildings_lod2
+        hasOutput:
+          - buildings:height
+        hasProcessingCategory: filter
+      - id: kg:04_fill_floor_area_geom
+        sequenceNumber: 3
+        description:
+          From the LOD2 input data (filtered by AGS) the geometry is used to calculate a 2D footprint, a centroid and the floor area, also all buildings with a floor area less than 12 (m^2) are deleted.
+        reference: git:tools/infdb-basedata-buildings/sql/buildings_sql/04_fill_floor_area_geom.sql
+        hasInput:
+          - https://lod2by.need.energy/collections/buildings_lod2
+        hasOutput:
+          - buildings:floor_area
+          - buildings:geom
+          - buildings:centroid
+        hasProcessingCategory: modify
+      - id: kg:05_fill_floor_number
+        sequenceNumber: 4
+        description:
+          Estimates and populates the floor_number for buildings using existing data from the LOD2 input data (filtered by AGS), validating it against building height. Missing values are derived using average floor heights per building use or standard fallback values (3 m or 3.5 m for commercial/public buildings), floor heights < 2 (m) and > 6 (m) are discarded - and if all else fails, 3.2 (m) is assumed as floor height.
+        reference: git:tools/infdb-basedata-buildings/sql/buildings_sql/05_fill_floor_number.sql
+        hasInput:
+          - https://lod2by.need.energy/collections/buildings_lod2
+        hasOutput:
+          - buildings:floor_number
+        hasProcessingCategory: modify
+      - id: kg:06_prepare_grid
+        sequenceNumber: 5
+        description:
+          Prepares the 'buildings_grid' table by spatially joining grid cells with building centroids. It enriches the grid with census data including population, household size, building type distribution, and construction year statistics.
+          Create temp table joining grid cells with buildings based on geometry Only keeps grid cells that contain at least one building centroid, optimized for later joins on x_mp and y_mp coordinates
+        reference: git:tools/infdb-basedata-buildings/sql/buildings_sql/06_prepare_grid.sql
+        hasInput:
+          - https://unknown.need.energy/collections/gridcells
+          - https://zensus.need.energy/collections/zensus_2022_100m_gebaeude_baujahr_mikrozensus
+          - https://zensus.need.energy/collections/zensus_2022_100m_bevoelkerungszahl
+          - https://zensus.need.energy/collections/zensus_2022_100m_durchschn_haushaltsgroesse
+        hasOutput:
+          - temp:buildings_grid
+        hasProcessingCategory: modify
+      - id: kg:07_fill_occupants
+        sequenceNumber: 6
+        description:
+          From temporary table 'buildings_grid' the occupancy data per grid cell is fetched, from the 'buildings' table each residential building volume (using floor_area * height) and the total volume for all residential buildings is calculated. The resulting occupants per building are estimated by the rounded occupants per volume unit times the building volume.
+        reference: git:tools/infdb-basedata-buildings/sql/buildings_sql/07_fill_occupants.sql
+        hasInput:
+          - temp:buildings_grid
+          - buildings:floor_area
+          - buildings:height
+          - buildings:building_use
+        hasOutput:
+          - buildings:occupants
+        hasProcessingCategory: evaluate
+      - id: kg:08_fill_households
+        sequenceNumber: 7
+        description:
+          From temporary table 'buildings_grid' the average household size is fetched. The number of households per residential building is calculated by division of occupants by average household size.
+        reference: git:tools/infdb-basedata-buildings/sql/buildings_sql/08_fill_households.sql
+        hasInput:
+          - temp:buildings_grid
+          - buildings:building_use
+        hasOutput:
+          - buildings:households
+        hasProcessingCategory: evaluate
+      - id: kg:09_fill_construction_year
+        sequenceNumber: 8
+        description:
+          From temporary table 'buildings_grid' the age distribution is loaded. From this distribution, each building randomly gets an age, so that the amount of buildings for each age group is proportional to the distribution from the zensus data.
+        reference: git:tools/infdb-basedata-buildings/sql/buildings_sql/09_fill_construction_year.sql
+        hasInput:
+          - temp:buildings_grid
+        hasOutput:
+          - buildings:construction_year
+        hasProcessingCategory: evaluate
+      - id: kg:10_assign_postcode_to_buildings
+        sequenceNumber: 9
+        description:
+          From table 'plz-5stellig' copy the postcode of the surrounding polygon for each building centroid.
+        reference: git:tools/infdb-basedata-buildings/sql/buildings_sql/10_assign_postcode_to_buildings.sql
+        hasInput:
+          - https://unknown.need.energy/collections/plz_5stellig
+        hasOutput:
+          - buildings:postcode
+        hasProcessingCategory: filter
+      - id: kg:11_create_building_to_grid
+        sequenceNumber: 10
+        description:
+          Establishes relationships between buildings and other spatial datasets. It creates mapping tables linking buildings to grid cells (bld2grid) to find the nearest weather time series metadata (bld2ts) for each building.
+        reference: git:tools/infdb-basedata-buildings/sql/buildings_sql/11_create_building_to_grid.sql
+        hasInput:
+          - https://unknown.need.energy/collections/gridcells
+          - https://unknown.need.energy/collections/openmeteo_ts
+        hasOutput:
+          - temp:bld2grid
+          - temp:bld2ts
+        hasProcessingCategory: evaluate
+      - id: kg:12_create_touching_buildings_temp_tables
+        sequenceNumber: 11
+        description:
+          In a temporary table 'touching_neighbor_counts' all residential buildings are selected, where the ground surfaces are less than 0.01 (m) apart.
+        reference: git:tools/infdb-basedata-buildings/sql/buildings_sql/12_create_touching_buildings_temp_tables.sql
+        hasInput:
+          - buildings:floor_area
+          - buildings:geom
+          - buildings:building_use
+        hasOutput:
+          - temp:touching_neighbor_counts
+        hasProcessingCategory: evaluate
+      - id: kg:13_a_fill_buildings_type_AB
+        sequenceNumber: 12
+        description:
+          Identifies and classifies Apartment Buildings (AB). It uses a combination of attributes (floors > 4, floor_area > 1500, touching neighbors and floors > 3) with a graph-based connected components approach to cluster and propagate the 'AB' classification to suitable residential buildings.
+        reference: git:tools/infdb-basedata-buildings/sql/buildings_sql/13_a_fill_buildings_type_AB.sql
+        hasInput:
+          - buildings:building_use
+          - buildings:building_type
+          - buildings:floor_area
+          - buildings:floor_number
+          - temp:touching_neighbor_counts
+        hasOutput:
+          - buildings:building_type
+        hasProcessingCategory: evaluate
+      - id: kg:13_b_fill_building_type_SFH
+        sequenceNumber: 13
+        description:
+          Identifies and classifies Single Family Houses (SFH). It targets residential buildings with smaller dimensions and few neighbors (floor_area < 350 and floor_number <= 3), using attribute filtering and graph-based clustering to assign the 'SFH' type.
+          These typically have larger floor area, 1-2 floors, and few or no neighbors.
+        reference: git:tools/infdb-basedata-buildings/sql/buildings_sql/13_b_fill_building_type_SFH.sql
+        hasInput:
+          - buildings:building_use
+          - buildings:building_type
+          - buildings:floor_area
+          - buildings:floor_number
+          - temp:touching_neighbor_counts
+        hasOutput:
+          - buildings:building_type
+        hasProcessingCategory: evaluate
+      - id: kg:13_c_fill_building_type_TH
+        sequenceNumber: 14
+        description:
+          Identifies and classifies Terraced Houses (TH). It looks for attached residential buildings with similar dimensions and specific neighbor counts, graph-based clustering to label linear structures of similar buildings.
+        reference: git:tools/infdb-basedata-buildings/sql/buildings_sql/13_c_fill_building_type_TH.sql
+        hasInput:
+          - buildings:building_use
+          - buildings:building_type
+          - buildings:floor_area
+          - buildings:floor_number
+          - temp:touching_neighbor_counts
+        hasOutput:
+          - buildings:building_type
+        hasProcessingCategory: evaluate
+      - id: kg:13_d_fill_building_type_MFH
+        sequenceNumber: 15
+        description:
+          Identifies and classifies Multi-Family Houses (MFH). It targets medium-sized residential buildings that fall between single-family and apartment buildings, using attribute criteria and graph-based analysis to assign the 'MFH' type.
+          Buildings with 2-3 floors, multiple units but smaller than apartment buildings, the often have some neighbors but not as many as apartment buildings
+        reference: git:tools/infdb-basedata-buildings/sql/buildings_sql/13_d_fill_building_type_MFH.sql
+        hasInput:
+          - buildings:building_use
+          - buildings:building_type
+          - buildings:floor_area
+          - buildings:floor_number
+          - temp:touching_neighbor_counts
+        hasOutput:
+          - buildings:building_type
+        hasProcessingCategory: evaluate
+      - id: kg:14_fill_building_type_postprocessing
+        sequenceNumber: 16
+        description:
+          Post-processes building type assignments to ensure consistency and match census data. It assigns a default type to remaining buildings, corrects likely errors, and rebalances the distribution of building types (AB, MFH, TH, SFH) per grid cell to align with statistical targets.
+        reference: git:tools/infdb-basedata-buildings/sql/buildings_sql/14_fill_building_type_postprocessing.sql
+        hasInput:
+          - buildings:building_use
+          - buildings:building_type
+          - buildings:floor_area
+          - buildings:floor_number
+          - temp:touching_neighbor_counts
+          - temp:buildings_grid
+        hasOutput:
+          - buildings:building_type
+          - buildings:households
+          - buildings:occupants
+        hasProcessingCategory: evaluate
